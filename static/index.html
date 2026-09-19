@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DocMind - RAG-as-a-Service</title>
+    <style>
+        :root {
+            --primary-color: #2563eb;
+            --secondary-color: #f1f5f9;
+            --text-color: #1e293b;
+            --border-color: #e2e8f0;
+            --error-color: #ef4444;
+            --success-color: #10b981;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: var(--secondary-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        header {
+            background-color: white;
+            padding: 1rem 2rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        header h1 {
+            margin: 0;
+            font-size: 1.5rem;
+            color: var(--primary-color);
+        }
+
+        .api-key-container {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        input[type="text"], input[type="password"] {
+            padding: 0.5rem;
+            border: 1px solid var(--border-color);
+            border-radius: 0.25rem;
+            outline: none;
+        }
+
+        input[type="text"]:focus, input[type="password"]:focus {
+            border-color: var(--primary-color);
+        }
+
+        button {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 0.5rem 1rem;
+            border-radius: 0.25rem;
+            cursor: pointer;
+            font-weight: 500;
+        }
+
+        button:hover {
+            background-color: #1d4ed8;
+        }
+
+        button:disabled {
+            background-color: #93c5fd;
+            cursor: not-allowed;
+        }
+
+        .container {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+            padding: 2rem;
+            gap: 2rem;
+        }
+
+        .sidebar {
+            width: 300px;
+            background-color: white;
+            border-radius: 0.5rem;
+            padding: 1.5rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .upload-area {
+            border: 2px dashed var(--border-color);
+            border-radius: 0.5rem;
+            padding: 2rem 1rem;
+            text-align: center;
+            cursor: pointer;
+            transition: border-color 0.3s;
+        }
+
+        .upload-area:hover {
+            border-color: var(--primary-color);
+        }
+
+        .main-chat {
+            flex: 1;
+            background-color: white;
+            border-radius: 0.5rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .chat-messages {
+            flex: 1;
+            padding: 1.5rem;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        .message {
+            max-width: 80%;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .message.user {
+            align-self: flex-end;
+        }
+
+        .message.assistant {
+            align-self: flex-start;
+        }
+
+        .message-bubble {
+            padding: 1rem;
+            border-radius: 0.5rem;
+        }
+
+        .message.user .message-bubble {
+            background-color: var(--primary-color);
+            color: white;
+            border-bottom-right-radius: 0;
+        }
+
+        .message.assistant .message-bubble {
+            background-color: var(--secondary-color);
+            border-bottom-left-radius: 0;
+            border: 1px solid var(--border-color);
+        }
+
+        .citations {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            margin-top: 0.5rem;
+        }
+
+        .citation-card {
+            background-color: white;
+            border: 1px solid var(--border-color);
+            border-radius: 0.25rem;
+            padding: 0.75rem;
+            font-size: 0.875rem;
+        }
+        
+        .citation-header {
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+            color: var(--primary-color);
+        }
+
+        .chat-input {
+            padding: 1rem;
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            gap: 1rem;
+        }
+
+        .chat-input input {
+            flex: 1;
+        }
+        
+        .status-msg {
+            font-size: 0.875rem;
+            margin-top: 0.5rem;
+        }
+        .status-error { color: var(--error-color); }
+        .status-success { color: var(--success-color); }
+
+        .spinner {
+            border: 3px solid rgba(0,0,0,0.1);
+            border-radius: 50%;
+            border-top: 3px solid var(--primary-color);
+            width: 16px;
+            height: 16px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+            vertical-align: middle;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .hidden { display: none; }
+
+        @media (max-width: 768px) {
+            .container {
+                flex-direction: column;
+                padding: 1rem;
+                gap: 1rem;
+            }
+            .sidebar {
+                width: 100%;
+                box-sizing: border-box;
+            }
+            .message {
+                max-width: 95%;
+            }
+            header {
+                flex-direction: column;
+                gap: 0.5rem;
+                align-items: flex-start;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>DocMind</h1>
+        <div class="api-key-container">
+            <label for="apiKey">API Key:</label>
+            <input type="password" id="apiKey" placeholder="Enter API Key">
+        </div>
+    </header>
+
+    <div class="container">
+        <aside class="sidebar">
+            <h3>Upload Document</h3>
+            <div class="upload-area" id="uploadArea" onclick="document.getElementById('fileInput').click()">
+                <p>Click or drag PDF here to upload</p>
+                <input type="file" id="fileInput" accept="application/pdf" class="hidden">
+            </div>
+            <div id="uploadStatus" class="status-msg"></div>
+        </aside>
+
+        <main class="main-chat">
+            <div class="chat-messages" id="chatMessages">
+                <!-- Messages go here -->
+            </div>
+            <div class="chat-input">
+                <input type="text" id="queryInput" placeholder="Ask a question about your documents..." onkeypress="handleEnter(event)">
+                <button id="sendBtn" onclick="sendQuery()">Send</button>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const apiKeyInput = document.getElementById('apiKey');
+        const fileInput = document.getElementById('fileInput');
+        const uploadArea = document.getElementById('uploadArea');
+        const uploadStatus = document.getElementById('uploadStatus');
+        const chatMessages = document.getElementById('chatMessages');
+        const queryInput = document.getElementById('queryInput');
+        const sendBtn = document.getElementById('sendBtn');
+
+        // Load API key
+        if (sessionStorage.getItem('apiKey')) {
+            apiKeyInput.value = sessionStorage.getItem('apiKey');
+        }
+
+        apiKeyInput.addEventListener('change', (e) => {
+            sessionStorage.setItem('apiKey', e.target.value);
+        });
+
+        // File upload
+        fileInput.addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            if (file.type !== 'application/pdf') {
+                showStatus('Only PDF files are supported', 'error');
+                return;
+            }
+
+            const apiKey = apiKeyInput.value;
+            if (!apiKey) {
+                showStatus('API Key required', 'error');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            showStatus('<div class="spinner"></div> Uploading...', '');
+
+            try {
+                const response = await fetch('/ingest', {
+                    method: 'POST',
+                    headers: {
+                        'X-API-Key': apiKey
+                    },
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.detail?.detail || 'Upload failed');
+                }
+
+                showStatus(`Upload successful! Status: ${data.status}`, 'success');
+            } catch (err) {
+                showStatus(err.message, 'error');
+            }
+        });
+
+        function showStatus(msg, type) {
+            uploadStatus.innerHTML = msg;
+            uploadStatus.className = 'status-msg ' + (type ? `status-${type}` : '');
+        }
+
+        // Drag and drop
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.style.borderColor = 'var(--primary-color)';
+        });
+        
+        uploadArea.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            uploadArea.style.borderColor = 'var(--border-color)';
+        });
+
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.style.borderColor = 'var(--border-color)';
+            if (e.dataTransfer.files.length) {
+                fileInput.files = e.dataTransfer.files;
+                fileInput.dispatchEvent(new Event('change'));
+            }
+        });
+
+        function handleEnter(e) {
+            if (e.key === 'Enter') {
+                sendQuery();
+            }
+        }
+
+        async function sendQuery() {
+            const query = queryInput.value.trim();
+            const apiKey = apiKeyInput.value;
+            
+            if (!query) return;
+            if (!apiKey) {
+                alert('Please enter your API Key');
+                return;
+            }
+
+            appendMessage('user', query);
+            queryInput.value = '';
+            sendBtn.disabled = true;
+
+            const typingId = appendMessage('assistant', '<div class="spinner"></div> Thinking...');
+
+            try {
+                const response = await fetch('/query', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-API-Key': apiKey
+                    },
+                    body: JSON.stringify({ query: query, top_k: 3 })
+                });
+
+                const data = await response.json();
+                
+                if (!response.ok) {
+                    throw new Error(data.detail?.detail || 'Query failed');
+                }
+
+                updateMessage(typingId, data.answer, data.citations);
+            } catch (err) {
+                updateMessage(typingId, `<span style="color:red">Error: ${err.message}</span>`);
+            } finally {
+                sendBtn.disabled = false;
+                queryInput.focus();
+            }
+        }
+
+        function appendMessage(role, content) {
+            const id = 'msg-' + Date.now();
+            const msgDiv = document.createElement('div');
+            msgDiv.className = `message ${role}`;
+            msgDiv.id = id;
+            
+            msgDiv.innerHTML = `
+                <div class="message-bubble">${content}</div>
+                <div class="citations"></div>
+            `;
+            
+            chatMessages.appendChild(msgDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+            return id;
+        }
+
+        function updateMessage(id, content, citations = []) {
+            const msgDiv = document.getElementById(id);
+            if (!msgDiv) return;
+            
+            msgDiv.querySelector('.message-bubble').innerHTML = content;
+            
+            if (citations && citations.length > 0) {
+                const citDiv = msgDiv.querySelector('.citations');
+                citDiv.innerHTML = citations.map((c, i) => `
+                    <div class="citation-card">
+                        <div class="citation-header">Source: ${c.filename || 'Document'}${c.page_number ? ', Page ' + c.page_number : ''}</div>
+                        <div>${c.content}</div>
+                    </div>
+                `).join('');
+            }
+            
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+    </script>
+</body>
+</html>
