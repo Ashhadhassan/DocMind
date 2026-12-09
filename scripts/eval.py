@@ -1,3 +1,13 @@
+"""Retrieval evaluation: hit rate at k=3 (recall@3) on a synthetic policy PDF.
+
+For each of 10 questions, a query counts as a hit if the expected answer sentence
+appears in any of the top-3 retrieved chunks. With one relevant passage per
+question this equals recall@3.
+
+WARNING: this script DROPS and recreates all DocMind tables. It refuses to run
+unless DOCMIND_EVAL_RESET=1 is set and DATABASE_URL points at a local host or a
+database whose name contains "test" or "eval".
+"""
 import sys
 import os
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
@@ -7,6 +17,8 @@ import fitz
 import uuid
 import hashlib
 from sqlalchemy import text
+from sqlalchemy.engine import make_url
+from config import settings
 from database import engine, AsyncSessionLocal
 import models
 from services.ingestion import process_document
@@ -40,6 +52,27 @@ def create_test_pdf() -> bytes:
     doc.close()
     return pdf_bytes
 
+TOP_K = 3
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "db", "postgres"}
+
+
+def check_reset_allowed(database_url: str) -> None:
+    """Refuse to wipe a database unless explicitly allowed and it looks local/test."""
+    if os.environ.get("DOCMIND_EVAL_RESET") != "1":
+        sys.exit(
+            "Refusing to run: this script drops all tables. "
+            "Set DOCMIND_EVAL_RESET=1 to confirm."
+        )
+    url = make_url(database_url)
+    host = (url.host or "").lower()
+    db_name = (url.database or "").lower()
+    if host not in LOCAL_HOSTS and "test" not in db_name and "eval" not in db_name:
+        sys.exit(
+            f"Refusing to run against host '{host}' / database '{db_name}': "
+            "use a local host or a database name containing 'test' or 'eval'."
+        )
+
+
 async def setup_db():
     async with engine.begin() as conn:
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
@@ -47,6 +80,7 @@ async def setup_db():
         await conn.run_sync(models.Base.metadata.create_all)
 
 async def run_eval():
+    check_reset_allowed(settings.database_url)
     await setup_db()
     
     tenant_id = uuid.uuid4()
@@ -74,7 +108,7 @@ async def run_eval():
     async with AsyncSessionLocal() as db:
         for q, a in qa_pairs:
             print(f"Querying: {q}")
-            chunks = await retrieve_chunks(q, tenant_id, db, top_k=3)
+            chunks = await retrieve_chunks(q, tenant_id, db, top_k=TOP_K)
             
             found = False
             for chunk in chunks:
@@ -88,8 +122,8 @@ async def run_eval():
             else:
                 print(" -> MISS")
                 
-    precision = hits / total
-    print(f"\\nRetrieval Precision: {precision:.2f} ({hits}/{total})")
+    hit_rate = hits / total
+    print(f"\nHit rate@{TOP_K} (recall@{TOP_K}): {hit_rate:.2f} ({hits}/{total})")
 
 if __name__ == "__main__":
     asyncio.run(run_eval())
