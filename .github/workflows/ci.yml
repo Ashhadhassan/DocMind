@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      # The test suite mocks sentence-transformers and the database, so torch and
+      # sentence-transformers are skipped to keep CI fast.
+      - name: Install dependencies
+        run: |
+          grep -vE '^(torch|sentence-transformers)' requirements.txt > requirements-ci.txt
+          pip install -r requirements-ci.txt -r requirements-dev.txt
+
+      - name: Run tests
+        run: pytest -q
