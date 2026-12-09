@@ -21,11 +21,6 @@ async def get_current_tenant(
     tenant = result.scalar_one_or_none()
     
     if not tenant:
-        # Fallback check for unhashed keys
-        result = await db.execute(select(Tenant).where(Tenant.api_key == x_api_key))
-        tenant = result.scalar_one_or_none()
-        
-    if not tenant:
         raise HTTPException(
             status_code=401,
             detail={"detail": "Invalid or missing API key", "error_code": "UNAUTHORIZED"}

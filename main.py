@@ -11,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
+from config import settings
 from database import engine, get_db
 from models import Base, Tenant, Document
 from schemas import QueryRequest, QueryResponse, IngestResponse
@@ -33,8 +34,20 @@ async def lifespan(app: FastAPI):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     
+    if settings.seed_dev_tenant:
+        await seed_dev_tenant()
+
+    yield
+
+
+DEV_API_KEY = "test-api-key-123"
+
+
+async def seed_dev_tenant():
+    """Create a development tenant. Only runs when DOCMIND_SEED_DEV_TENANT is set."""
+    logger.warning("DOCMIND_SEED_DEV_TENANT is enabled: seeding the development API key. Do not use in production.")
     async for db in get_db():
-        test_api_key = "test-api-key-123"
+        test_api_key = DEV_API_KEY
         hashed_key = hashlib.sha256(test_api_key.encode("utf-8")).hexdigest()
         
         result = await db.execute(select(Tenant).where(Tenant.api_key == hashed_key))
@@ -49,8 +62,6 @@ async def lifespan(app: FastAPI):
             db.add(tenant)
             await db.commit()
         break
-        
-    yield
 
 app = FastAPI(
     title="DocMind — Multi-Tenant RAG API",
@@ -61,10 +72,10 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=settings.cors_origin_list,
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "X-API-Key"],
 )
 
 @app.exception_handler(Exception)
