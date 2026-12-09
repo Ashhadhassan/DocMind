@@ -5,9 +5,8 @@ from fastapi.testclient import TestClient
 from fastapi import HTTPException
 import sys
 
-# Mock heavy dependencies that failed to install
+# Mock the embedding model so tests run without torch / model downloads
 sys.modules['sentence_transformers'] = Mock()
-sys.modules['fitz'] = Mock()
 
 # Patch the lifespan to avoid DB connection errors on startup
 from contextlib import asynccontextmanager
