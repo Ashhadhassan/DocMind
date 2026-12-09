@@ -1,3 +1,4 @@
+import asyncio
 import fitz
 import io
 from uuid import UUID
@@ -55,7 +56,8 @@ async def process_document(document_id: UUID, tenant_id: UUID, file_content: byt
         if all_chunks:
             model = get_embedding_model()
             texts_to_embed = [c["content"] for c in all_chunks]
-            embeddings = model.encode(texts_to_embed)
+            # encode() is CPU-bound; run it in a worker thread so the event loop stays responsive
+            embeddings = await asyncio.to_thread(model.encode, texts_to_embed)
             
             db_chunks = []
             for i, chunk_data in enumerate(all_chunks):

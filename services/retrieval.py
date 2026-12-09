@@ -1,3 +1,4 @@
+import asyncio
 from uuid import UUID
 from typing import List
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,7 +8,9 @@ from services.ingestion import get_embedding_model
 
 async def retrieve_chunks(query: str, tenant_id: UUID, db: AsyncSession, top_k: int = 3) -> List[models.Chunk]:
     model = get_embedding_model()
-    query_embedding = model.encode([query])[0].tolist()
+    # encode() is CPU-bound; run it in a worker thread so the event loop stays responsive
+    embeddings = await asyncio.to_thread(model.encode, [query])
+    query_embedding = embeddings[0].tolist()
     
     # We use cosine distance (<=>). Lower distance means higher similarity.
     stmt = (
